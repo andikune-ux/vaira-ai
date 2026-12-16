@@ -1,0 +1,97 @@
+name: Publish successful Android build to Releases
+
+on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: vaira-ai-release-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish validated signed APK
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout exact successful commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Ensure build is still the latest main commit
+        id: preflight
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$CURRENT_MAIN_SHA" == "$HEAD_SHA" ]]; then
+            echo "is_current=true" >> "$GITHUB_OUTPUT"
+            echo "Build sesuai dengan commit main terbaru."
+          else
+            echo "is_current=false" >> "$GITHUB_OUTPUT"
+            echo "Build lama dilewati; rilis terbaru tidak akan ditimpa."
+          fi
+
+      - name: Download APK from successful CI run
+        if: steps.preflight.outputs.is_current == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: vaira-ai-android-release
+          path: release-assets
+
+      - name: Create release checksum
+        if: steps.preflight.outputs.is_current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-assets/app-release.apk
+          (cd release-assets && sha256sum app-release.apk > SHA256SUMS.txt)
+
+      - name: Publish signed APK and checksum
+        if: steps.preflight.outputs.is_current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$CURRENT_MAIN_SHA" != "$HEAD_SHA" ]]; then
+            echo "Main berubah sebelum publikasi; rilis dilewati."
+            exit 0
+          fi
+          VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
+          NOTES="APK native VAIRA AI yang telah lolos seluruh job Android CI.\n\nVersi: ${VERSION}\nBuild Actions: #${RUN_NUMBER}\nCommit sumber: ${HEAD_SHA}\nPaket: dev.andikune.vairaio\nChecksum SHA-256 tersedia pada aset release."
+          gh release create "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt \
+            --target "$HEAD_SHA" \
+            --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" \
+            --latest --notes "$NOTES"
+
+      - name: Verify published public release
+        if: steps.preflight.outputs.is_current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
+          gh release view "$TAG" --json tagName,isLatest,assets,url
+          gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "app-release.apk") | .name' | grep -qx 'app-release.apk'
