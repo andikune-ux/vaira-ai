@@ -159,11 +159,12 @@ jobs:
         if: steps.wait.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ steps.wait.outputs.run_number }}
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
-          TAG="v${VERSION}"
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
           export VERSION
           RELEASE="$(gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets,url)"
           jq -e --arg tag "$TAG" '
@@ -187,12 +188,13 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
-          TAG="v${VERSION}"
+          export VERSION
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
           gh release view "$TAG" >/dev/null
           python3 - <<'PY'
           import hashlib, json, os
           from pathlib import Path
-          tag = f"v{os.environ['VERSION']}"
+          tag = f"v{os.environ['VERSION']}-build.{os.environ['RUN_NUMBER']}"
           repo = os.environ["REPOSITORY"]
           assets = []
           for apk in sorted(Path("release-assets").glob("app-*-release.apk")):
