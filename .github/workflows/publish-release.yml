@@ -78,10 +78,21 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
           TAG="v${VERSION}"
           NOTES="APK native VAIRA AI yang telah lolos seluruh job Android CI.\n\nVersi: ${VERSION}\nBuild Actions: #${RUN_NUMBER}\nCommit sumber: ${HEAD_SHA}\nPaket: dev.andikune.vairaio\nChecksum SHA-256 tersedia pada aset release."
-          gh release create "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt \
-            --target "$HEAD_SHA" \
-            --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" \
-            --latest --notes "$NOTES"
+          REF="repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if gh api "$REF" >/dev/null 2>&1; then
+              gh api "$REF" -X PATCH -f sha="$HEAD_SHA" -F force=true >/dev/null
+            else
+              gh api "repos/${GITHUB_REPOSITORY}/git/refs" -X POST -f ref="refs/tags/${TAG}" -f sha="$HEAD_SHA" >/dev/null
+            fi
+            gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt \
+              --target "$HEAD_SHA" \
+              --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" \
+              --latest --notes "$NOTES"
+          fi
 
       - name: Verify published public release
         if: steps.preflight.outputs.is_current == 'true'
