@@ -23,6 +23,6 @@ describe("kalender mini V A I R A  A I", () => {
     expect(register).toContain('label="Tanggal lahir"');
     expect(register).toContain("maxDate={new Date().toISOString().slice(0, 10)}");
     expect(plans).toContain('label="Tanggal pengingat"');
-    expect(smartFinance).toContain("checklistCategory");
+    expect(smartFinance).toContain('<Redirect href="/plan-form" />');
   });
 });
