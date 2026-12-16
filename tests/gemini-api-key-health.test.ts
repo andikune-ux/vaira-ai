@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 describe("Gemini API key health", () => {
   const isQuotaLimited = (message?: string) => /quota|rate.limit|resource.*exhausted/i.test(message ?? "");
-  it("mengakses katalog model resmi menggunakan secret backend", async () => {
+  it.skipIf(process.env.RUN_EXTERNAL_INTEGRATION_TESTS !== "1")("mengakses katalog model resmi menggunakan secret backend", async () => {
     const apiKey = process.env.GEMINI_API_KEY;
     expect(apiKey).toBeTruthy();
 
@@ -17,7 +17,7 @@ describe("Gemini API key health", () => {
     expect(body.models?.some((model) => typeof model.name === "string" && model.name.startsWith("models/"))).toBe(true);
   }, 20_000);
 
-  it("menghasilkan JSON singkat melalui Gemini 3.6 Flash", async () => {
+  it.skipIf(process.env.RUN_EXTERNAL_INTEGRATION_TESTS !== "1")("menghasilkan JSON singkat melalui Gemini 3.6 Flash", async () => {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
@@ -33,7 +33,7 @@ describe("Gemini API key health", () => {
     expect(text).toContain('"reply":"ok"');
   }, 30_000);
 
-  it("menghasilkan kontrak JSON Aira yang dapat diparse backend", async () => {
+  it.skipIf(process.env.RUN_EXTERNAL_INTEGRATION_TESTS !== "1")("menghasilkan kontrak JSON Aira yang dapat diparse backend", async () => {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
