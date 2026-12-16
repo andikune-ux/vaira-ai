@@ -9,7 +9,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Alert, Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { AiraCard, LoadingState, OutlineButton, SectionHeading } from "@/components/aira-ui";
-import { downloadAndInstallRelease, fetchLatestRelease, isOlderVersion, type ReleaseOffer } from "@/components/app-update-prompt";
+import { downloadAndInstallRelease, fetchLatestRelease, isReleaseNewer, type ReleaseOffer } from "@/components/app-update-prompt";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppToast } from "@/components/app-toast";
 import { useColors } from "@/hooks/use-colors";
@@ -69,7 +69,8 @@ export default function SettingsScreen() {
     try {
       const latest = await fetchLatestRelease();
       setGithubRelease(latest);
-      Alert.alert(isOlderVersion(currentVersion, latest.version) ? "Update tersedia" : "Aplikasi sudah terbaru", isOlderVersion(currentVersion, latest.version) ? `Versi ${latest.version} tersedia di GitHub Releases.` : `Versi terpasang ${currentVersion} sudah sama dengan rilis ${latest.version}.`);
+      const updateAvailable = await isReleaseNewer(currentVersion, latest);
+      Alert.alert(updateAvailable ? "Update tersedia" : "Aplikasi sudah terbaru", updateAvailable ? `Versi ${latest.version} build ${latest.build} tersedia di GitHub Releases.` : `Versi terpasang ${currentVersion} sudah sama dengan rilis ${latest.version} build ${latest.build}.`);
     } catch (error) {
       Alert.alert("Pengecekan update gagal", error instanceof Error ? error.message : "GitHub Releases belum dapat dihubungi. Periksa koneksi internet lalu coba lagi.");
     } finally {
