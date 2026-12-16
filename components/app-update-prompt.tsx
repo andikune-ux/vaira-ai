@@ -4,7 +4,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-type ReleaseOffer = {
+export type ReleaseOffer = {
   version: string;
   downloadUrl: string;
   headline: string;
@@ -29,7 +29,7 @@ const RELEASE_API = "https://api.github.com/repos/andikune-ux/vaira-ai/releases/
 const RELEASE_CACHE_KEY = "vaira:github-latest-release";
 const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
 
-function isOlderVersion(current: string, latest: string) {
+export function isOlderVersion(current: string, latest: string) {
   const currentParts = current.split(".").map((part) => Number(part) || 0);
   const latestParts = latest.split(".").map((part) => Number(part) || 0);
   for (let index = 0; index < Math.max(currentParts.length, latestParts.length); index += 1) {
@@ -85,7 +85,7 @@ async function readCachedRelease(): Promise<ReleaseOffer | null> {
   }
 }
 
-async function fetchLatestRelease(): Promise<ReleaseOffer> {
+export async function fetchLatestRelease(): Promise<ReleaseOffer> {
   const response = await fetch(RELEASE_API, {
     headers: {
       Accept: "application/vnd.github+json",

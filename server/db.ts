@@ -377,8 +377,11 @@ export async function blacklistExpiredManualAccounts(reference = new Date()) {
   const db = await getDb();
   if (!db) return 0;
   const cutoff = new Date(reference.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const result = await db.update(manualAccounts).set({ status: "blacklisted", blacklistedAt: reference }).where(and(eq(manualAccounts.status, "closing"), lt(manualAccounts.closeRequestedAt, cutoff)));
-  return Number(result[0].affectedRows ?? 0);
+  const expired = await db.select({ id: manualAccounts.id }).from(manualAccounts).where(and(eq(manualAccounts.status, "closing"), lt(manualAccounts.closeRequestedAt, cutoff)));
+  if (!expired.length) return 0;
+  await db.update(manualAccounts).set({ status: "blacklisted", blacklistedAt: reference, closeRequestedAt: null }).where(and(eq(manualAccounts.status, "closing"), lt(manualAccounts.closeRequestedAt, cutoff)));
+  await Promise.all(expired.map((account) => revokeManualAccountSessions(account.id)));
+  return expired.length;
 }
 
 export async function listManualAccounts(query?: string) {

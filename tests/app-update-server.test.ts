@@ -22,6 +22,14 @@ describe("pembaruan aplikasi melalui GitHub Releases", () => {
     expect(prompt).toContain("WebBrowser.openBrowserAsync(release.downloadUrl)");
   });
 
+  it("menyediakan pengecekan manual dari menu Pengaturan", () => {
+    const settings = read("app/settings.tsx");
+    expect(settings).toContain('fetchLatestRelease, isOlderVersion');
+    expect(settings).toContain('label="Cek update terbaru"');
+    expect(settings).toContain('label={isOlderVersion(currentVersion, githubRelease.version) ? "Unduh APK dari GitHub" : "Buka rilis GitHub"}');
+    expect(settings).toContain("githubRelease.downloadUrl");
+  });
+
   it("menggunakan versi aplikasi yang sama untuk Expo dan native Android", () => {
     const config = read("app.config.ts");
     const gradle = read("android/app/build.gradle");

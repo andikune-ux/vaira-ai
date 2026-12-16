@@ -482,8 +482,8 @@ export const appRouter = router({
         status: input.status,
         failedLoginAttempts: input.status === "blocked" ? 3 : 0,
         blockedAt: input.status === "blocked" ? new Date() : null,
-        closeRequestedAt: input.status === "closing" ? new Date() : input.status === "active" ? null : account.closeRequestedAt,
-        blacklistedAt: input.status === "blacklisted" ? new Date() : input.status === "active" ? null : account.blacklistedAt,
+        closeRequestedAt: input.status === "closing" ? new Date() : null,
+        blacklistedAt: input.status === "blacklisted" ? new Date() : null,
       } : {};
       const values = { ...(input.fullName ? { fullName: input.fullName } : {}), ...(input.publicId ? { publicId: input.publicId } : {}), ...(input.accountUsername ? { username: input.accountUsername } : {}), ...(input.birthDate ? { birthDate: input.birthDate } : {}), ...(input.email ? { email: input.email } : {}), ...(input.phone ? { phone: input.phone } : {}), ...(typeof input.isVerified === "boolean" ? { isVerified: input.isVerified } : {}), ...(typeof input.createdByAdministrator === "boolean" ? { createdByAdministrator: input.createdByAdministrator } : {}), ...statusUpdate, ...(input.newPassword ? { passwordHash: await hashSecret(input.newPassword), mustChangePassword: true, loginCooldownUntil: null, failedLoginAttempts: 0 } : {}) };
       await db.updateManualAccountAdmin(account.id, values);
@@ -492,6 +492,14 @@ export const appRouter = router({
       await db.createAdministratorAuditLog({ adminUsername: input.username, action: "Pembaruan akun", targetType: "akun", targetId: String(account.id), targetLabel: `@${input.accountUsername ?? account.username}`, detail: changes || "Data akun diperiksa." });
       const updated = await db.getManualAccountById(account.id);
       return updated ? toManualAccountAdmin(updated) : null;
+    }),
+    adminRevokeSessions: publicProcedure.input(z.object({ username: z.string().trim().min(1), password: z.string().min(1), accountId: z.number().int().positive() })).mutation(async ({ input }) => {
+      if (!verifyAdministratorCredentials(input.username, input.password)) throw new TRPCError({ code: "FORBIDDEN", message: "Verifikasi administrator diperlukan." });
+      const account = await db.getManualAccountById(input.accountId);
+      if (!account) throw new TRPCError({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
+      await db.revokeManualAccountSessions(account.id);
+      await db.createAdministratorAuditLog({ adminUsername: input.username, action: "Semua sesi akun dicabut", targetType: "akun", targetId: String(account.id), targetLabel: `@${account.username}`, detail: "Administrator mencabut seluruh sesi login akun tanpa mengubah profil atau status akun." });
+      return { success: true } as const;
     }),
   }),
   airaHistory: router({

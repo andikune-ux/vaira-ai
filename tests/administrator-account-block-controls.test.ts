@@ -7,7 +7,9 @@ const read = (file: string) => fs.readFileSync(path.resolve(process.cwd(), file)
 describe("kontrol blokir pengguna di menu admin", () => {
   it("menampilkan blokir dan buka blokir pada daftar akun", () => {
     const screen = read("app/administrator-accounts.tsx");
-    expect(screen).toContain('status: blocking ? "blocked" : "active"');
+    expect(screen).toContain("const changeStatus =");
+    expect(screen).toContain('changeStatus(account, "blocked"');
+    expect(screen).toContain('changeStatus(account, "active"');
     expect(screen).toContain("Blokir pengguna");
     expect(screen).toContain("Buka blokir pengguna");
     expect(screen).toContain("seluruh sesi login aktifnya dicabut");
