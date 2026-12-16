@@ -39,7 +39,7 @@ const env = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: process.env.APP_VERSION ?? "1.0.36",
+  version: process.env.APP_VERSION ?? "1.0.37",
   orientation: "default",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
