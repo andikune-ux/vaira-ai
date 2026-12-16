@@ -85,12 +85,18 @@ async function installedAbi(): Promise<string> {
 }
 
 async function fetchReleaseMetadata(url: string, accept: string): Promise<any> {
-  const response = await fetch(url, { headers: { Accept: accept, "X-GitHub-Api-Version": "2022-11-28" } });
+  const response = await fetch(url, { headers: { Accept: accept, "User-Agent": "VAIRA-AI-Updater", "X-GitHub-Api-Version": "2022-11-28" } });
+  const body = await response.text();
   if (!response.ok) {
-    const detail = response.headers.get("retry-after") ? ` Retry-After: ${response.headers.get("retry-after")}s.` : "";
-    throw new Error(`HTTP ${response.status} dari sumber metadata.${detail}`);
+    const details = [
+      response.headers.get("x-ratelimit-remaining") ? `rate-limit-remaining=${response.headers.get("x-ratelimit-remaining")}` : "",
+      response.headers.get("x-ratelimit-reset") ? `rate-limit-reset=${response.headers.get("x-ratelimit-reset")}` : "",
+      response.headers.get("retry-after") ? `retry-after=${response.headers.get("retry-after")}` : "",
+      response.headers.get("x-github-request-id") ? `request-id=${response.headers.get("x-github-request-id")}` : "",
+    ].filter(Boolean).join(", ");
+    throw new Error(`HTTP ${response.status}${details ? ` (${details})` : ""}${body ? `: ${body.slice(0, 900)}` : ""}`);
   }
-  return response.json();
+  return JSON.parse(body);
 }
 
 function parseRelease(release: any, abi: string): ReleaseOffer {
