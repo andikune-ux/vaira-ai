@@ -16,44 +16,108 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish validated signed APK
+    name: Publish latest validated Android build
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout exact successful commit
+      - name: Checkout triggering commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: Ensure build is still the latest main commit
-        id: preflight
+      - name: Wait for Android CI of the latest main commit
+        id: wait
         env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
-          if [[ "$CURRENT_MAIN_SHA" == "$HEAD_SHA" ]]; then
-            echo "is_current=true" >> "$GITHUB_OUTPUT"
-            echo "Build sesuai dengan commit main terbaru."
-          else
-            echo "is_current=false" >> "$GITHUB_OUTPUT"
-            echo "Build lama dilewati; rilis terbaru tidak akan ditimpa."
-          fi
 
-      - name: Download APK from successful CI run
-        if: steps.preflight.outputs.is_current == 'true'
+          TARGET_SHA=""
+          for attempt in $(seq 1 120); do
+            CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+            if [[ -z "$CURRENT_MAIN_SHA" ]]; then
+              echo "Gagal membaca commit main terbaru."
+              exit 1
+            fi
+
+            if [[ "$CURRENT_MAIN_SHA" != "$TARGET_SHA" ]]; then
+              TARGET_SHA="$CURRENT_MAIN_SHA"
+              echo "Menunggu Android CI untuk commit terbaru: $TARGET_SHA"
+            fi
+
+            RUNS="$(gh api "repos/$REPOSITORY/actions/runs?branch=main&per_page=100")"
+            LATEST_RUN="$(jq -c --arg sha "$TARGET_SHA" '
+              [.workflow_runs[]
+                | select(.name == "Android CI" and .head_sha == $sha)]
+              | sort_by(.run_number)
+              | last // empty
+            ' <<< "$RUNS")"
+
+            if [[ -n "$LATEST_RUN" ]]; then
+              STATUS="$(jq -r '.status' <<< "$LATEST_RUN")"
+              if [[ "$STATUS" == "completed" ]]; then
+                CONCLUSION="$(jq -r '.conclusion' <<< "$LATEST_RUN")"
+                RUN_ID="$(jq -r '.id' <<< "$LATEST_RUN")"
+                RUN_NUMBER="$(jq -r '.run_number' <<< "$LATEST_RUN")"
+
+                CONFIRMED_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+                if [[ "$CONFIRMED_MAIN_SHA" != "$TARGET_SHA" ]]; then
+                  echo "main berubah saat pemeriksaan; menunggu commit terbaru berikutnya."
+                  TARGET_SHA="$CONFIRMED_MAIN_SHA"
+                  sleep 15
+                  continue
+                fi
+
+                if [[ "$CONCLUSION" != "success" ]]; then
+                  echo "Android CI terbaru berakhir dengan: $CONCLUSION. Rilis tidak diterbitkan."
+                  echo "should_publish=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+
+                echo "Android CI terbaru sukses: run #$RUN_NUMBER ($RUN_ID)"
+                echo "should_publish=true" >> "$GITHUB_OUTPUT"
+                echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+                echo "run_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+                echo "head_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "Android CI untuk $TARGET_SHA masih $STATUS; menunggu..."
+            else
+              echo "Android CI untuk $TARGET_SHA belum terdaftar; menunggu..."
+            fi
+
+            sleep 15
+          done
+
+          echo "Batas tunggu 30 menit terlampaui; tidak menerbitkan rilis."
+          exit 1
+
+      - name: Checkout latest validated commit
+        if: steps.wait.outputs.should_publish == 'true'
+        env:
+          HEAD_SHA: ${{ steps.wait.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$HEAD_SHA" --depth=1
+          git checkout --detach FETCH_HEAD
+
+      - name: Download APK from latest successful CI run
+        if: steps.wait.outputs.should_publish == 'true'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.wait.outputs.run_id }}
           name: vaira-ai-android-release
           path: release-assets
 
       - name: Create release checksum
-        if: steps.preflight.outputs.is_current == 'true'
+        if: steps.wait.outputs.should_publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -61,29 +125,25 @@ jobs:
           (cd release-assets && sha256sum app-release.apk > SHA256SUMS.txt)
 
       - name: Publish signed APK and checksum
-        if: steps.preflight.outputs.is_current == 'true'
+        if: steps.wait.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_NUMBER: ${{ steps.wait.outputs.run_number }}
+          HEAD_SHA: ${{ steps.wait.outputs.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
-          if [[ "$CURRENT_MAIN_SHA" != "$HEAD_SHA" ]]; then
-            echo "Main berubah sebelum publikasi; rilis dilewati."
-            exit 0
-          fi
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
           TAG="v${VERSION}"
           NOTES="APK native VAIRA AI yang telah lolos seluruh job Android CI.\n\nVersi: ${VERSION}\nBuild Actions: #${RUN_NUMBER}\nCommit sumber: ${HEAD_SHA}\nPaket: dev.andikune.vairaio\nChecksum SHA-256 tersedia pada aset release."
           REF="repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             if gh api "$REF" >/dev/null 2>&1; then
               gh api "$REF" -X PATCH -f sha="$HEAD_SHA" -F force=true >/dev/null
             else
-              gh api "repos/${GITHUB_REPOSITORY}/git/refs" -X POST -f ref="refs/tags/${TAG}" -f sha="$HEAD_SHA" >/dev/null
+              gh api "repos/${GITHUB_REPOSITORY}/git/refs" -X POST -f ref="refs/tags/$TAG" -f sha="$HEAD_SHA" >/dev/null
             fi
             gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt --clobber
             gh release edit "$TAG" --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" --notes "$NOTES" --latest
@@ -94,15 +154,21 @@ jobs:
               --latest --notes "$NOTES"
           fi
 
-      - name: Verify published public release
-        if: steps.preflight.outputs.is_current == 'true'
+      - name: Verify published release
+        if: steps.wait.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
           TAG="v${VERSION}"
-          gh release view "$TAG" --json tagName,isLatest,assets,url
-          gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "app-release.apk") | .name' | grep -qx 'app-release.apk'
+          RELEASE="$(gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets,url)"
+          jq -e --arg tag "$TAG" '
+            .tagName == $tag
+            and .isDraft == false
+            and .isPrerelease == false
+            and any(.assets[]; .name == "app-release.apk")
+            and any(.assets[]; .name == "SHA256SUMS.txt")
+          ' <<< "$RELEASE" >/dev/null
+          echo "Rilis $TAG terverifikasi: APK dan checksum tersedia."
