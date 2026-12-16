@@ -22,6 +22,7 @@ const RELEASE_CACHE_KEY = "vaira:github-latest-release";
 const RELEASE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type NativeUpdateInstaller = {
   getInstalledAbi: () => Promise<string>;
+  getInstalledBuild: () => Promise<number>;
   downloadAndInstall: (url: string, version: string, build: number, abi: string, sha256: string, size: number) => Promise<number>;
 };
 
@@ -63,6 +64,15 @@ function buildCode(version: string): number {
     throw new Error("Format versi GitHub Release tidak valid.");
   }
   return parts.reduce((code, part) => code * 1000 + part, 0);
+}
+
+export async function isReleaseNewer(currentVersion: string, offer: ReleaseOffer): Promise<boolean> {
+  if (isOlderVersion(currentVersion, offer.version)) return true;
+  if (isOlderVersion(offer.version, currentVersion)) return false;
+  if (Platform.OS !== "android") return false;
+  const installer = NativeModules.VairaUpdateInstaller as NativeUpdateInstaller | undefined;
+  if (!installer?.getInstalledBuild) return false;
+  return offer.build > await installer.getInstalledBuild();
 }
 
 async function installedAbi(): Promise<string> {
@@ -140,7 +150,7 @@ export function AppUpdatePrompt() {
   const [visible, setVisible] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const skipKey = useMemo(() => release ? `vaira:skipped-update:${release.version}` : "", [release?.version]);
+  const skipKey = useMemo(() => release ? `vaira:skipped-update:${release.version}:${release.build}` : "", [release?.version, release?.build]);
 
   useEffect(() => {
     let active = true;
@@ -162,16 +172,15 @@ export function AppUpdatePrompt() {
   }, []);
 
   useEffect(() => {
-    if (!release || !skipKey || !isOlderVersion(currentVersion, release.version)) {
+    if (!release || !skipKey) {
       setVisible(false);
       return;
     }
     let active = true;
-    void AsyncStorage.getItem(skipKey).then((value) => {
-      if (active) setVisible(!value);
-    }).catch(() => {
-      if (active) setVisible(true);
-    });
+    void isReleaseNewer(currentVersion, release).then((available) => {
+      if (!active || !available) { if (active) setVisible(false); return; }
+      return AsyncStorage.getItem(skipKey).then((value) => { if (active) setVisible(!value); });
+    }).catch(() => { if (active) setVisible(false); });
     return () => { active = false; };
   }, [currentVersion, release, skipKey]);
 
