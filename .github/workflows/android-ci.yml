@@ -105,14 +105,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="android/app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          APK_DIR="android/app/build/outputs/apk/release"
+          for ABI in arm64-v8a armeabi-v7a; do
+            APK="$APK_DIR/app-$ABI-release.apk"
+            test -s "$APK"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          done
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: vaira-ai-android-release
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/app-*-release.apk
           if-no-files-found: error
           retention-days: 30
 
