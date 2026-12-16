@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { appRouter } from "../server/routers";
 
 describe("verifikasi rahasia SERVER DATABASE 2", () => {
-  it("menerima kredensial SERVER DATABASE 2 yang tersimpan pada backend", async () => {
+  it.skipIf(!process.env.SERVER_DATABASE_2_USERNAME || !process.env.SERVER_DATABASE_2_PASSWORD)("menerima kredensial SERVER DATABASE 2 yang tersimpan pada backend", async () => {
     const caller = appRouter.createCaller({} as never);
     const result = await caller.administrator.database2.verify({
       username: process.env.SERVER_DATABASE_2_USERNAME ?? "",
@@ -18,7 +18,7 @@ describe("verifikasi rahasia SERVER DATABASE 2", () => {
     expect(result.verified).toBe(false);
   });
 
-  it("mengizinkan kredensial SERVER DATABASE 2 membaca status pemulihan standby tanpa mengubah data", async () => {
+  it.skipIf(!process.env.SERVER_DATABASE_2_USERNAME || !process.env.SERVER_DATABASE_2_PASSWORD)("mengizinkan kredensial SERVER DATABASE 2 membaca status pemulihan standby tanpa mengubah data", async () => {
     const caller = appRouter.createCaller({} as never);
     const result = await caller.administrator.database2.status({
       username: process.env.SERVER_DATABASE_2_USERNAME ?? "",
