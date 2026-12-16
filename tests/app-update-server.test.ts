@@ -8,6 +8,8 @@ describe("pembaruan aplikasi melalui GitHub Releases", () => {
   it("memeriksa rilis publik terbaru dari repository VAIRA AI", () => {
     const prompt = read("components/app-update-prompt.tsx");
     expect(prompt).toContain("https://api.github.com/repos/andikune-ux/vaira-ai/releases/latest");
+    expect(prompt).toContain("fetchReleaseFromWeb");
+    expect(prompt).toContain("/releases/expanded_assets/");
     expect(prompt).toContain("browser_download_url");
     expect(prompt).toContain('asset.name?.toLowerCase().endsWith(".apk")');
     expect(prompt).not.toContain("trpc.appUpdate.latest.useQuery");
