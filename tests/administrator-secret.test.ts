@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { appRouter } from "../server/routers";
 
 describe("verifikasi rahasia Mode Administrator", () => {
-  it("menerima kredensial administrator yang tersimpan pada backend", async () => {
+  it.skipIf(!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD)("menerima kredensial administrator yang tersimpan pada backend", async () => {
     const caller = appRouter.createCaller({} as never);
     const result = await caller.administrator.verify({
       username: process.env.ADMIN_USERNAME ?? "",
