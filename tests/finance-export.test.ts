@@ -43,44 +43,14 @@ describe("wallet picker and target chicken icon", () => {
     expect(source).toContain("setPickerVisible(false)");
   });
 
-  it("maps only verified local brand assets into the wallet picker", () => {
+  it("maps only verified local brand assets and uses official domains for the remaining providers", () => {
     const source = read("app/wallets.tsx");
-    expect(source).toContain('cimb: require("@/assets/images/brands/cimb-niaga-provider.png")');
+    expect(source).toContain('bca: require("@/assets/images/brands/bca-official.png")');
     expect(source).toContain('bri: require("@/assets/images/brands/bri-provider.png")');
     expect(source).toContain('bsi: require("@/assets/images/brands/bsi-provider.png")');
-    expect(source).toContain('danamon: require("@/assets/images/brands/danamon-provider.png")');
-    expect(source).toContain('permata: require("@/assets/images/brands/permata-provider.png")');
-    expect(source).toContain('jago: require("@/assets/images/brands/jago-official.svg")');
-    expect(source).toContain('blu: require("@/assets/images/brands/blu-official.png")');
-    expect(source).toContain('ovo: require("@/assets/images/brands/ovo-official.png")');
-    expect(source).toContain('dana: require("@/assets/images/brands/dana-official.png")');
-    expect(source).toContain('linkaja: require("@/assets/images/brands/linkaja-official.png")');
-    expect(source).toContain('superbank: require("@/assets/images/brands/superbank-official.png")');
-    expect(source).toContain('astrapay: require("@/assets/images/brands/astrapay-fixed.webp")');
-    expect(source).toContain('doku: require("@/assets/images/brands/doku-official.svg")');
-    expect(source).toContain('kaspro: require("@/assets/images/brands/kaspro-official.png")');
-    expect(source).toContain('"true money": require("@/assets/images/brands/truemoney-official.png")');
-    expect(source).toContain('bca: require("@/assets/images/brands/bca-official.png")');
-    expect(source).toContain('ocbc: require("@/assets/images/brands/ocbc-official.png")');
-    expect(source).toContain('maybank: require("@/assets/images/brands/maybank-official.svg")');
-    expect(source).toContain('btn: require("@/assets/images/brands/btn-official.png")');
-    expect(source).toContain('mega: require("@/assets/images/brands/bankmega-official.png")');
-    expect(source).toContain('bjb: require("@/assets/images/brands/bjb-official.png")');
-    expect(source).toContain('sinarmas: require("@/assets/images/brands/sinarmas-official.png")');
-    expect(source).toContain('seabank: require("@/assets/images/brands/seabank-official.svg")');
-    expect(source).toContain('neo: require("@/assets/images/brands/bnc-official.png")');
-    expect(source).toContain('krom: require("@/assets/images/brands/krom-public-wordmark.png")');
-    expect(source).toContain('sakuku: require("@/assets/images/brands/sakuku-official.jpg")');
-    expect(source).toContain('hibank: require("@/assets/images/brands/hibank-official.png")');
-    expect(source).toContain('allo: require("@/assets/images/brands/allo-official.png")');
-    expect(source).toContain('amar: require("@/assets/images/brands/amar-official.webp")');
-    expect(source).toContain('raya: require("@/assets/images/brands/raya-official.png")');
-    expect(source).toContain('isaku: require("@/assets/images/brands/isaku-official.png")');
-    expect(source).toContain('bni: require("@/assets/images/brands/bni-official.png")');
-    expect(source).toContain('jatim: require("@/assets/images/brands/bank-jatim-official.png")');
-    expect(source).toContain('panin: require("@/assets/images/brands/panin-official.png")');
-    expect(source).toContain('pospay: require("@/assets/images/brands/pospay-official.png")');
+    expect(source).toContain("OFFICIAL_LOCAL_ASSETS");
     expect(source).toContain("OFFICIAL_DOMAINS");
+    expect(source).toContain('jago: "bankjago.com"');
   });
 
   it("keeps the target icon in finance actions while the home status card stays focused on rotation", () => {
