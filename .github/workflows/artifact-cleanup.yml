@@ -33,7 +33,7 @@ jobs:
           repo = os.environ["GH_REPO"]
           rows = []
           for line in sys.stdin:
-              fields = line.rstrip().split("\\t")
+              fields = line.rstrip().split(chr(9))
               if len(fields) == 4:
                   rows.append((fields[0], fields[1], fields[2], fields[3] == "true"))
           rows.sort(key=lambda row: (row[1], row[2]), reverse=True)
