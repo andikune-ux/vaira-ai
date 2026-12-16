@@ -23,6 +23,7 @@ class VairaUpdateModule(private val context: ReactApplicationContext) : ReactCon
         add(context.applicationInfo.sourceDir)
         context.applicationInfo.splitSourceDirs?.let { addAll(it) }
       }.distinct()
+      // Never infer the installed APK ABI from device or process bitness.
       val abis = apkPaths.flatMap { path ->
         runCatching {
           ZipFile(path).use { zip ->
