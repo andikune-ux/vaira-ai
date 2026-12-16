@@ -136,7 +136,7 @@ jobs:
           set -euo pipefail
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
-          TAG="v${VERSION}"
+          TAG="v${VERSION}-build.${RUN_NUMBER}"
           NOTES="APK native VAIRA AI yang telah lolos seluruh job Android CI.\n\nVersi: ${VERSION}\nBuild Actions: #${RUN_NUMBER}\nCommit sumber: ${HEAD_SHA}\nPaket: dev.andikune.vairaio\nChecksum SHA-256 tersedia pada aset release."
           REF="repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
 
@@ -207,6 +207,7 @@ jobs:
           build = 0
           for part in parts:
               build = build * 1000 + part
+          build = build * 1000 + int(os.environ["RUN_NUMBER"])
           feed = {"tag_name": tag, "version": os.environ["VERSION"], "build": build,
               "draft": False, "prerelease": False,
               "name": f"V A I R A  A I v{os.environ['VERSION']}",
