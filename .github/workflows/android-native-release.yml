@@ -117,7 +117,23 @@ jobs:
           # The canonical release keystore is PKCS12; Android requires the
           # private-key password to match the store password for this format.
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Maven Central can rate-limit GitHub runners with HTTP 429.
+          for attempt in 1 2 3 4; do
+            echo "Android release build attempt ${attempt}/4"
+            if ./gradlew assembleRelease --no-daemon --stacktrace --max-workers=2; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 4 ]]; then
+              delay=$((attempt * 20))
+              echo "Gradle failed; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "Android release build failed after 4 attempts."
+          exit 1
 
       - name: Verify signed APK
         shell: bash
@@ -152,6 +168,23 @@ jobs:
             echo "This build is not the latest main commit; keeping its artifact without replacing the latest release."
           fi
 
+      - name: Move latest release tag to current main commit
+        if: github.ref == 'refs/heads/main' && steps.latest-main.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v${APP_VERSION}"
+          REF="repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+          if gh api "$REF" >/dev/null 2>&1; then
+            gh api "$REF" -X PATCH -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -X POST \
+              -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          echo "Release tag ${TAG} now points to ${GITHUB_SHA}."
+
       - name: Publish latest APK to GitHub Releases
         if: startsWith(github.ref, 'refs/tags/') || (github.ref == 'refs/heads/main' && steps.latest-main.outputs.publish == 'true')
         uses: softprops/action-gh-release@v2
@@ -169,6 +202,6 @@ jobs:
             APK native release V A I R A  A I.
             - Package Android: dev.andikune.vairaio
             - Build: native Gradle dari proyek Android yang tersimpan di repository.
-            - Sumber update aplikasi: GitHub Releases.
+            - Commit sumber: ${{ github.sha }}\n            - Build Actions: #${{ github.run_number }}\n            - Sumber update aplikasi: GitHub Releases.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
