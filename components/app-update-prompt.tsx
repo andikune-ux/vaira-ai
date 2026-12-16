@@ -96,9 +96,11 @@ async function fetchReleaseMetadata(url: string, accept: string): Promise<any> {
 function parseRelease(release: any, abi: string): ReleaseOffer {
   if (release?.draft || release?.prerelease) throw new Error("Rilis terbaru belum dipublikasikan secara stabil.");
   const tag = String(release?.tag_name ?? "");
-  const version = tag.replace(/^v/i, "");
-  if (!/^\d+(\.\d+){1,2}$/.test(version)) throw new Error("Tag rilis VAIRA AI tidak valid.");
-  const build = Number(release?.build) || buildCode(version);
+  const tagMatch = tag.match(/^v?(\d+(?:\.\d+){1,2})(?:-build\.(\d+))?$/i);
+  if (!tagMatch) throw new Error("Tag rilis VAIRA AI tidak valid.");
+  const version = tagMatch[1];
+  const runNumber = Number(tagMatch[2]) || 0;
+  const build = Number(release?.build) || buildCode(version) * 1000 + runNumber;
   const assets = Array.isArray(release?.assets) ? release.assets : [];
   const asset = assets.find((item: any) => item?.name === `app-${abi}-release.apk`);
   if (!asset) throw new Error(`Rilis tidak menyediakan APK untuk ABI ${abi}.`);
