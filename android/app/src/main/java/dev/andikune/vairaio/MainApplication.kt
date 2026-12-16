@@ -19,7 +19,8 @@ class MainApplication : Application(), ReactApplication {
     this,
     object : DefaultReactNativeHost(this) {
       override fun getPackages(): List<ReactPackage> =
-        PackageList(this).packages.apply { add(NativeCrashLogPackage()) }
+        PackageList(this).packages.apply { add(NativeCrashLogPackage())
+        add(VairaUpdatePackage()) }
       override fun getJSMainModuleName(): String = ".expo/.virtual-metro-entry"
       override fun getUseDeveloperSupport(): Boolean = BuildConfig.DEBUG
       override val isNewArchEnabled: Boolean = BuildConfig.IS_NEW_ARCHITECTURE_ENABLED
