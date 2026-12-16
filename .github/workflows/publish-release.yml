@@ -121,8 +121,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s release-assets/app-release.apk
-          (cd release-assets && sha256sum app-release.apk > SHA256SUMS.txt)
+          mapfile -d '' APKS < <(find release-assets -maxdepth 1 -type f -name 'app-*-release.apk' -print0 | sort -z)
+          test "${#APKS[@]}" -eq 2
+          (cd release-assets && sha256sum app-*-release.apk > SHA256SUMS.txt)
 
       - name: Publish signed APK and checksum
         if: steps.wait.outputs.should_publish == 'true'
@@ -145,10 +146,10 @@ jobs:
             else
               gh api "repos/${GITHUB_REPOSITORY}/git/refs" -X POST -f ref="refs/tags/$TAG" -f sha="$HEAD_SHA" >/dev/null
             fi
-            gh release upload "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" release-assets/app-*-release.apk release-assets/SHA256SUMS.txt --clobber
             gh release edit "$TAG" --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt \
+            gh release create "$TAG" release-assets/app-*-release.apk release-assets/SHA256SUMS.txt \
               --target "$HEAD_SHA" \
               --title "V A I R A  A I v${VERSION} (Build #${RUN_NUMBER})" \
               --latest --notes "$NOTES"
@@ -168,7 +169,53 @@ jobs:
             .tagName == $tag
             and .isDraft == false
             and .isPrerelease == false
-            and any(.assets[]; .name == "app-release.apk")
+            and any(.assets[]; .name == "app-arm64-v8a-release.apk")
+            and any(.assets[]; .name == "app-armeabi-v7a-release.apk")
             and any(.assets[]; .name == "SHA256SUMS.txt")
           ' <<< "$RELEASE" >/dev/null
           echo "Rilis $TAG terverifikasi: APK dan checksum tersedia."
+
+      - name: Publish public updater fallback feed
+        if: steps.wait.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ steps.wait.outputs.run_number }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.wait.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
+          TAG="v${VERSION}"
+          gh release view "$TAG" >/dev/null
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          tag = f"v{os.environ['VERSION']}"
+          repo = os.environ["REPOSITORY"]
+          assets = []
+          for apk in sorted(Path("release-assets").glob("app-*-release.apk")):
+              abi = apk.name.removeprefix("app-").removesuffix("-release.apk")
+              assets.append({"name": apk.name, "abi": abi,
+                  "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{apk.name}",
+                  "digest": "sha256:" + hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "size": apk.stat().st_size})
+          if {a["abi"] for a in assets} != {"arm64-v8a", "armeabi-v7a"}:
+              raise SystemExit("APK untuk kedua ABI wajib tersedia.")
+          parts = [int(x) for x in os.environ["VERSION"].split(".")]
+          parts += [0] * (3-len(parts))
+          build = parts[0]*1000000 + parts[1]*1000 + parts[2]
+          feed = {"tag_name": tag, "version": os.environ["VERSION"], "build": build,
+              "draft": False, "prerelease": False,
+              "name": f"V A I R A  A I v{os.environ['VERSION']}",
+              "body": "Metadata updater VAIRA AI. APK berasal dari build Android CI yang lolos verifikasi.",
+              "assets": assets}
+          Path(os.environ["RUNNER_TEMP"], "latest.json").write_text(json.dumps(feed, separators=(",", ":"))+"\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan update-feed
+          cp "$RUNNER_TEMP/latest.json" latest.json
+          git add latest.json
+          git commit -m "Perbarui metadata updater VAIRA AI"
+          git push origin HEAD:update-feed --force
