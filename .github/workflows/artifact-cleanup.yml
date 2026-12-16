@@ -1,6 +1,10 @@
 name: Artifact Cleanup
 
 on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: "0 17 * * *"
   workflow_dispatch:
