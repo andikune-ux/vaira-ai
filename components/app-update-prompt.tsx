@@ -6,14 +6,24 @@ import { Alert, AppState, Modal, NativeModules, Platform, Pressable, ScrollView,
 
 export type ReleaseOffer = {
   version: string;
+  build: number;
+  abi: string;
   downloadUrl: string;
+  sha256: string;
+  size: number;
   headline: string;
   summary: string;
   changes: string[];
 };
 
-const RELEASE_PAGE = "https://github.com/andikune-ux/vaira-ai/releases/latest";
-type NativeUpdateInstaller = { downloadAndInstall: (url: string, version: string) => Promise<number> };
+const RELEASE_API = "https://api.github.com/repos/andikune-ux/vaira-ai/releases/latest";
+const RELEASE_FEED = "https://raw.githubusercontent.com/andikune-ux/vaira-ai/update-feed/latest.json";
+const RELEASE_CACHE_KEY = "vaira:github-latest-release";
+const RELEASE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+type NativeUpdateInstaller = {
+  getInstalledAbi: () => Promise<string>;
+  downloadAndInstall: (url: string, version: string, build: number, abi: string, sha256: string, size: number) => Promise<number>;
+};
 
 export async function downloadAndInstallRelease(offer: ReleaseOffer): Promise<void> {
   if (Platform.OS !== "android") {
@@ -22,10 +32,8 @@ export async function downloadAndInstallRelease(offer: ReleaseOffer): Promise<vo
   }
   const installer = NativeModules.VairaUpdateInstaller as NativeUpdateInstaller | undefined;
   if (!installer?.downloadAndInstall) throw new Error("Modul pemasang APK belum tersedia. Pasang build Android VAIRA AI terbaru terlebih dahulu.");
-  await installer.downloadAndInstall(offer.downloadUrl, offer.version);
+  await installer.downloadAndInstall(offer.downloadUrl, offer.version, offer.build, offer.abi, offer.sha256, offer.size);
 }
-const RELEASE_CACHE_KEY = "vaira:github-latest-release";
-const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
 
 export function isOlderVersion(current: string, latest: string) {
   const currentParts = current.split(".").map((part) => Number(part) || 0);
@@ -41,65 +49,90 @@ async function readCachedRelease(): Promise<ReleaseOffer | null> {
     const raw = await AsyncStorage.getItem(RELEASE_CACHE_KEY);
     if (!raw) return null;
     const cached = JSON.parse(raw) as { savedAt?: number; offer?: ReleaseOffer };
-    if (!cached.savedAt || Date.now() - cached.savedAt > RELEASE_CACHE_TTL_MS || !cached.offer?.version || !cached.offer.downloadUrl) return null;
+    if (!cached.savedAt || Date.now() - cached.savedAt > RELEASE_CACHE_TTL_MS ||
+      !cached.offer?.version || !cached.offer.downloadUrl || !cached.offer.sha256 || !cached.offer.abi) return null;
     return cached.offer;
   } catch {
     return null;
   }
 }
 
-async function fetchReleaseFromWeb(): Promise<ReleaseOffer> {
-  const pageResponse = await fetch(RELEASE_PAGE, {
-    headers: { Accept: "text/html" },
-  });
-  if (!pageResponse.ok) throw new Error(`Halaman GitHub Releases mengembalikan HTTP ${pageResponse.status}.`);
-  const pageHtml = await pageResponse.text();
-  const finalUrl = pageResponse.url || "https://github.com/andikune-ux/vaira-ai/releases/latest";
-  const tagMatch = finalUrl.match(/\/releases\/tag\/([^/?#]+)/i) ??
-    pageHtml.match(/(?:releases\/tag\/)(v?\d+(?:\.\d+){1,3})/i);
-  const tag = tagMatch?.[1] ? decodeURIComponent(tagMatch[1]) : "";
-  if (!tag) throw new Error("Tag rilis terbaru tidak ditemukan pada halaman GitHub.");
+function buildCode(version: string): number {
+  const parts = version.split(".").map((part) => Number(part));
+  if (parts.length < 2 || parts.length > 3 || parts.some((part) => !Number.isInteger(part) || part < 0 || part >= 1000)) {
+    throw new Error("Format versi GitHub Release tidak valid.");
+  }
+  while (parts.length < 3) parts.push(0);
+  return parts[0] * 1000000 + parts[1] * 1000 + parts[2];
+}
 
-  const assetsUrl = `https://github.com/andikune-ux/vaira-ai/releases/expanded_assets/${encodeURIComponent(tag)}`;
-  const assetsResponse = await fetch(assetsUrl, { headers: { Accept: "text/html" } });
-  const assetsHtml = assetsResponse.ok ? await assetsResponse.text() : pageHtml;
-  const apkMatch = assetsHtml.match(/href=["']([^"']*\/releases\/download\/[^"']+\.apk(?:\?[^"']*)?)["']/i) ??
-    pageHtml.match(/href=["']([^"']*\/releases\/download\/[^"']+\.apk(?:\?[^"']*)?)["']/i);
-  if (!apkMatch?.[1]) throw new Error("APK tidak ditemukan pada asset GitHub Release terbaru.");
+async function installedAbi(): Promise<string> {
+  if (Platform.OS !== "android") throw new Error("Pemeriksaan varian APK hanya tersedia pada Android.");
+  const installer = NativeModules.VairaUpdateInstaller as NativeUpdateInstaller | undefined;
+  if (!installer?.getInstalledAbi) throw new Error("ABI APK VAIRA AI terpasang tidak dapat dibaca. Pemilihan APK dihentikan.");
+  const abi = await installer.getInstalledAbi();
+  if (abi !== "arm64-v8a" && abi !== "armeabi-v7a") throw new Error("ABI APK terpasang tidak didukung. Pemilihan APK dihentikan.");
+  return abi;
+}
 
-  const downloadUrl = apkMatch[1].startsWith("http")
-    ? apkMatch[1].replace(/&amp;/g, "&")
-    : `https://github.com${apkMatch[1].replace(/&amp;/g, "&")}`;
+async function fetchReleaseMetadata(url: string, accept: string): Promise<any> {
+  const response = await fetch(url, { headers: { Accept: accept, "X-GitHub-Api-Version": "2022-11-28" } });
+  if (!response.ok) {
+    const detail = response.headers.get("retry-after") ? ` Retry-After: ${response.headers.get("retry-after")}s.` : "";
+    throw new Error(`HTTP ${response.status} dari sumber metadata.${detail}`);
+  }
+  return response.json();
+}
+
+function parseRelease(release: any, abi: string): ReleaseOffer {
+  if (release?.draft || release?.prerelease) throw new Error("Rilis terbaru belum dipublikasikan secara stabil.");
+  const tag = String(release?.tag_name ?? "");
   const version = tag.replace(/^v/i, "");
-  if (!/^\d+(\.\d+){1,3}$/.test(version)) throw new Error("Format versi GitHub Release tidak valid.");
-  const titleMatch = pageHtml.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
-  const headline = titleMatch?.[1]?.replace(/&amp;/g, "&").trim() || `V A I R A  A I ${version}`;
-  const bodyMatch = pageHtml.match(/<div[^>]+class=["'][^"']*markdown-body[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
-  const changes = (bodyMatch?.[1] ?? "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>|<\/li>|<\/h[1-6]>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .split("\n")
-    .map((line) => line.trim().replace(/^[-*]\s*/, ""))
-    .filter((line) => line.length > 0)
-    .slice(0, 30);
+  if (!/^\d+(\.\d+){1,2}$/.test(version)) throw new Error("Tag rilis VAIRA AI tidak valid.");
+  const build = Number(release?.build) || buildCode(version);
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const asset = assets.find((item: any) => item?.name === `app-${abi}-release.apk`);
+  if (!asset) throw new Error(`Rilis tidak menyediakan APK untuk ABI ${abi}.`);
+  const downloadUrl = String(asset.browser_download_url ?? "");
+  const sha256 = String(asset.digest ?? "").replace(/^sha256:/i, "").toLowerCase();
+  const size = Number(asset.size);
+  if (!/^https:\/\/github\.com\/andikune-ux\/vaira-ai\/releases\/download\//.test(downloadUrl) ||
+      !/^[0-9a-f]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size <= 0) {
+    throw new Error("URL, checksum SHA-256, atau ukuran APK pada metadata rilis tidak valid.");
+  }
+  const body = String(release.body ?? "");
+  const changes = body.split(/\r?\n/).map((line: string) => line.replace(/^\s*[-*]\s*/, "").trim())
+    .filter(Boolean).slice(0, 30);
   return {
-    version,
-    downloadUrl,
-    headline,
-    summary: changes.slice(0, 2).join(" ") || "Pembaruan V A I R A  A I tersedia. Unduh APK terbaru dari GitHub Release.",
+    version, build, abi, downloadUrl, sha256, size,
+    headline: String(release.name ?? `V A I R A  A I ${version}`),
+    summary: changes.slice(0, 2).join(" ") || "Pembaruan V A I R A  A I tersedia.",
     changes: changes.length ? changes : ["APK terbaru tersedia melalui GitHub Releases."],
   };
 }
 
 export async function fetchLatestRelease(): Promise<ReleaseOffer> {
-  const offer = await fetchReleaseFromWeb();
-  await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
-  return offer;
+  const abi = await installedAbi();
+  let apiError = "";
+  try {
+    const release = await fetchReleaseMetadata(RELEASE_API, "application/vnd.github+json");
+    const offer = parseRelease(release, abi);
+    await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
+    return offer;
+  } catch (error) {
+    apiError = error instanceof Error ? error.message : String(error);
+  }
+  try {
+    const release = await fetchReleaseMetadata(RELEASE_FEED, "application/json");
+    const offer = parseRelease(release, abi);
+    await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
+    return offer;
+  } catch (feedError) {
+    const cached = await readCachedRelease();
+    if (cached?.abi === abi) return cached;
+    const feedMessage = feedError instanceof Error ? feedError.message : String(feedError);
+    throw new Error(`Sumber rilis utama gagal: ${apiError}. Feed cadangan gagal: ${feedMessage}. Belum ada metadata cache yang cocok untuk ABI ${abi}.`);
+  }
 }
 
 export function AppUpdatePrompt() {
