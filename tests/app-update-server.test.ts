@@ -11,7 +11,7 @@ describe("pembaruan aplikasi melalui GitHub Releases", () => {
     expect(prompt).not.toContain("api.github.com");
     expect(prompt).toContain("fetchReleaseFromWeb");
     expect(prompt).toContain("/releases/expanded_assets/");
-    expect(prompt).toContain("/releases/download/");
+    expect(prompt).toContain("releases\\/download");
     expect(prompt).toContain(".apk");
     expect(prompt).not.toContain("trpc.appUpdate.latest.useQuery");
     expect(prompt).not.toContain("manus.space/download");
