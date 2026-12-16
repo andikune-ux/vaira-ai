@@ -48,7 +48,8 @@ describe("generasi konten Aira dari server Manus", () => {
   it("menghasilkan konten langsung dari text box dan menyimpan bubble hasil pada riwayat", () => {
     const router = read("server/routers.ts");
     const chat = read("components/aira-chat-screen.tsx");
-    expect(router).toContain("toPublicAssetUrl(ctx.req, result.url)");
+    expect(router).toContain("storeGeneratedAiraImage(result.url, account.id)");
+    expect(router).toContain("url: stored.url");
     expect(chat).toContain("detectGenerationRequest");
     expect(chat).toContain("Aira sedang membuat");
     expect(chat).toContain("generateAsset.mutateAsync");
