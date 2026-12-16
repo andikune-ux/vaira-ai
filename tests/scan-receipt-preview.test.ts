@@ -23,8 +23,8 @@ describe("pratinjau bukti transaksi sebelum pemindaian", () => {
   });
 
   it("menampilkan gambar yang sudah digunakan dan meneruskannya saat transaksi ditinjau", () => {
-    expect(screen).toContain('accessibilityLabel="Tinjau ulang gambar bukti transaksi"');
+    expect(screen).toContain('accessibilityLabel="Buka pratinjau penuh gambar bukti transaksi"');
     expect(screen).toContain('proofUri: uri');
-    expect(screen).toContain(">Tinjau gambar</Text>");
+    expect(screen).toContain(">Pratinjau penuh</Text>");
   });
 });
