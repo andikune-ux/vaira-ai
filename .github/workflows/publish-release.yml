@@ -76,7 +76,7 @@ jobs:
           fi
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
-          TAG="v${VERSION}-build.${RUN_NUMBER}"
+          TAG="v${VERSION}"
           NOTES="APK native VAIRA AI yang telah lolos seluruh job Android CI.\n\nVersi: ${VERSION}\nBuild Actions: #${RUN_NUMBER}\nCommit sumber: ${HEAD_SHA}\nPaket: dev.andikune.vairaio\nChecksum SHA-256 tersedia pada aset release."
           gh release create "$TAG" release-assets/app-release.apk release-assets/SHA256SUMS.txt \
             --target "$HEAD_SHA" \
@@ -92,6 +92,6 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
-          TAG="v${VERSION}-build.${RUN_NUMBER}"
+          TAG="v${VERSION}"
           gh release view "$TAG" --json tagName,isLatest,assets,url
           gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "app-release.apk") | .name' | grep -qx 'app-release.apk'
