@@ -164,6 +164,7 @@ jobs:
           set -euo pipefail
           VERSION="$(sed -n 's/.*version: process.env.APP_VERSION ?? "\([^"]*\)".*/\1/p' app.config.ts | head -1)"
           TAG="v${VERSION}"
+          export VERSION
           RELEASE="$(gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets,url)"
           jq -e --arg tag "$TAG" '
             .tagName == $tag
