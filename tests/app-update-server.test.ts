@@ -7,7 +7,8 @@ const read = (file: string) => fs.readFileSync(path.resolve(process.cwd(), file)
 describe("pembaruan aplikasi melalui GitHub Releases", () => {
   it("memeriksa rilis publik terbaru dari repository VAIRA AI", () => {
     const prompt = read("components/app-update-prompt.tsx");
-    expect(prompt).toContain("https://api.github.com/repos/andikune-ux/vaira-ai/releases/latest");
+    expect(prompt).toContain("https://github.com/andikune-ux/vaira-ai/releases/latest");
+    expect(prompt).not.toContain("api.github.com");
     expect(prompt).toContain("fetchReleaseFromWeb");
     expect(prompt).toContain("/releases/expanded_assets/");
     expect(prompt).toContain("browser_download_url");
