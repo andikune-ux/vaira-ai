@@ -17,6 +17,19 @@ class VairaUpdateModule(private val context: ReactApplicationContext) : ReactCon
   override fun getName() = "VairaUpdateInstaller"
 
   @ReactMethod
+  fun getInstalledBuild(promise: Promise) {
+    try {
+      val info = context.packageManager.getPackageInfo(context.packageName, 0)
+      val build = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+        @Suppress("DEPRECATION") info.versionCode.toLong()
+      }
+      promise.resolve(build.toDouble())
+    } catch (error: Exception) {
+      promise.reject("UPDATE_BUILD_FAILED", error.message ?: "Gagal membaca build terpasang.", error)
+    }
+  }
+
+  @ReactMethod
   fun getInstalledAbi(promise: Promise) {
     try {
       val apkPaths = buildList {
