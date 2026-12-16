@@ -62,8 +62,7 @@ function buildCode(version: string): number {
   if (parts.length < 2 || parts.length > 3 || parts.some((part) => !Number.isInteger(part) || part < 0 || part >= 1000)) {
     throw new Error("Format versi GitHub Release tidak valid.");
   }
-  while (parts.length < 3) parts.push(0);
-  return parts[0] * 1000000 + parts[1] * 1000 + parts[2];
+  return parts.reduce((code, part) => code * 1000 + part, 0);
 }
 
 async function installedAbi(): Promise<string> {
