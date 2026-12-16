@@ -12,20 +12,7 @@ export type ReleaseOffer = {
   changes: string[];
 };
 
-type GitHubRelease = {
-  tag_name?: string;
-  name?: string | null;
-  body?: string | null;
-  draft?: boolean;
-  prerelease?: boolean;
-  assets?: Array<{
-    name?: string;
-    content_type?: string;
-    browser_download_url?: string;
-  }>;
-};
-
-const RELEASE_API = "https://api.github.com/repos/andikune-ux/vaira-ai/releases/latest";
+const RELEASE_PAGE = "https://github.com/andikune-ux/vaira-ai/releases/latest";
 const RELEASE_CACHE_KEY = "vaira:github-latest-release";
 const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
 
@@ -36,41 +23,6 @@ export function isOlderVersion(current: string, latest: string) {
     if ((currentParts[index] ?? 0) !== (latestParts[index] ?? 0)) return (currentParts[index] ?? 0) < (latestParts[index] ?? 0);
   }
   return false;
-}
-
-function toReleaseOffer(release: GitHubRelease): ReleaseOffer | null {
-  if (!release.tag_name || release.draft || release.prerelease) return null;
-  const version = release.tag_name.replace(/^v/i, "");
-  if (!/^\d+(\.\d+){1,3}$/.test(version)) return null;
-
-  const apk = release.assets?.find((asset) =>
-    asset.name?.toLowerCase().endsWith(".apk") &&
-    typeof asset.browser_download_url === "string" &&
-    asset.browser_download_url.length > 0
-  );
-  if (!apk?.browser_download_url) return null;
-
-  const changes = (release.body ?? "")
-    .split("\n")
-    .map((line) => line.trim().replace(/^[-*]\s*/, ""))
-    .filter((line) =>
-      line.length > 0 &&
-      !/^full changelog/i.test(line) &&
-      !/^package android:/i.test(line) &&
-      !/^backend:/i.test(line) &&
-      !/^build:/i.test(line)
-    );
-  const summary = changes.length
-    ? changes.slice(0, 2).join(" ")
-    : "Pembaruan V A I R A  A I tersedia. Unduh APK terbaru dari GitHub Release.";
-
-  return {
-    version,
-    downloadUrl: apk.browser_download_url,
-    headline: release.name?.trim() || `V A I R A  A I ${version}`,
-    summary,
-    changes: changes.length ? changes : ["APK terbaru tersedia melalui GitHub Releases."],
-  };
 }
 
 async function readCachedRelease(): Promise<ReleaseOffer | null> {
@@ -86,7 +38,7 @@ async function readCachedRelease(): Promise<ReleaseOffer | null> {
 }
 
 async function fetchReleaseFromWeb(): Promise<ReleaseOffer> {
-  const pageResponse = await fetch("https://github.com/andikune-ux/vaira-ai/releases/latest", {
+  const pageResponse = await fetch(RELEASE_PAGE, {
     headers: { Accept: "text/html" },
   });
   if (!pageResponse.ok) throw new Error(`Halaman GitHub Releases mengembalikan HTTP ${pageResponse.status}.`);
@@ -134,23 +86,6 @@ async function fetchReleaseFromWeb(): Promise<ReleaseOffer> {
 }
 
 export async function fetchLatestRelease(): Promise<ReleaseOffer> {
-  try {
-    const response = await fetch(RELEASE_API, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-    });
-    if (response.ok) {
-      const offer = toReleaseOffer((await response.json()) as GitHubRelease);
-      if (!offer) throw new Error("GitHub Release terbaru belum memiliki asset APK yang valid.");
-      await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
-      return offer;
-    }
-  } catch {
-    // Lanjutkan ke halaman web publik jika GitHub API dibatasi atau tidak dapat dijangkau.
-  }
-
   const offer = await fetchReleaseFromWeb();
   await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
   return offer;
