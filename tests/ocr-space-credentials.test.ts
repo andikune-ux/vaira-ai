@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 describe("kredensial OCR.Space", () => {
-  it("dapat mengakses endpoint OCR online dengan API key yang tersimpan", async () => {
+  it.skipIf(process.env.RUN_EXTERNAL_INTEGRATION_TESTS !== "1")("dapat mengakses endpoint OCR online dengan API key yang tersimpan", async () => {
     const apiKey = process.env.OCR_SPACE_API_KEY;
     expect(apiKey).toBeTruthy();
 
