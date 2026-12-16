@@ -204,8 +204,9 @@ jobs:
           if {a["abi"] for a in assets} != {"arm64-v8a", "armeabi-v7a"}:
               raise SystemExit("APK untuk kedua ABI wajib tersedia.")
           parts = [int(x) for x in os.environ["VERSION"].split(".")]
-          parts += [0] * (3-len(parts))
-          build = parts[0]*1000000 + parts[1]*1000 + parts[2]
+          build = 0
+          for part in parts:
+              build = build * 1000 + part
           feed = {"tag_name": tag, "version": os.environ["VERSION"], "build": build,
               "draft": False, "prerelease": False,
               "name": f"V A I R A  A I v{os.environ['VERSION']}",
