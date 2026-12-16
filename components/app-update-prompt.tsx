@@ -85,16 +85,73 @@ async function readCachedRelease(): Promise<ReleaseOffer | null> {
   }
 }
 
-export async function fetchLatestRelease(): Promise<ReleaseOffer> {
-  const response = await fetch(RELEASE_API, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+async function fetchReleaseFromWeb(): Promise<ReleaseOffer> {
+  const pageResponse = await fetch("https://github.com/andikune-ux/vaira-ai/releases/latest", {
+    headers: { Accept: "text/html" },
   });
-  if (!response.ok) throw new Error(`GitHub Releases returned HTTP ${response.status}`);
-  const offer = toReleaseOffer((await response.json()) as GitHubRelease);
-  if (!offer) throw new Error("GitHub Release terbaru belum memiliki asset APK yang valid.");
+  if (!pageResponse.ok) throw new Error(`Halaman GitHub Releases mengembalikan HTTP ${pageResponse.status}.`);
+  const pageHtml = await pageResponse.text();
+  const finalUrl = pageResponse.url || "https://github.com/andikune-ux/vaira-ai/releases/latest";
+  const tagMatch = finalUrl.match(/\/releases\/tag\/([^/?#]+)/i) ??
+    pageHtml.match(/(?:releases\/tag\/)(v?\d+(?:\.\d+){1,3})/i);
+  const tag = tagMatch?.[1] ? decodeURIComponent(tagMatch[1]) : "";
+  if (!tag) throw new Error("Tag rilis terbaru tidak ditemukan pada halaman GitHub.");
+
+  const assetsUrl = `https://github.com/andikune-ux/vaira-ai/releases/expanded_assets/${encodeURIComponent(tag)}`;
+  const assetsResponse = await fetch(assetsUrl, { headers: { Accept: "text/html" } });
+  const assetsHtml = assetsResponse.ok ? await assetsResponse.text() : pageHtml;
+  const apkMatch = assetsHtml.match(/href=["']([^"']*\/releases\/download\/[^"']+\.apk(?:\?[^"']*)?)["']/i) ??
+    pageHtml.match(/href=["']([^"']*\/releases\/download\/[^"']+\.apk(?:\?[^"']*)?)["']/i);
+  if (!apkMatch?.[1]) throw new Error("APK tidak ditemukan pada asset GitHub Release terbaru.");
+
+  const downloadUrl = apkMatch[1].startsWith("http")
+    ? apkMatch[1].replace(/&amp;/g, "&")
+    : `https://github.com${apkMatch[1].replace(/&amp;/g, "&")}`;
+  const version = tag.replace(/^v/i, "");
+  if (!/^\d+(\.\d+){1,3}$/.test(version)) throw new Error("Format versi GitHub Release tidak valid.");
+  const titleMatch = pageHtml.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
+  const headline = titleMatch?.[1]?.replace(/&amp;/g, "&").trim() || `V A I R A  A I ${version}`;
+  const bodyMatch = pageHtml.match(/<div[^>]+class=["'][^"']*markdown-body[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+  const changes = (bodyMatch?.[1] ?? "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>|<\/li>|<\/h[1-6]>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .split("\n")
+    .map((line) => line.trim().replace(/^[-*]\s*/, ""))
+    .filter((line) => line.length > 0)
+    .slice(0, 30);
+  return {
+    version,
+    downloadUrl,
+    headline,
+    summary: changes.slice(0, 2).join(" ") || "Pembaruan V A I R A  A I tersedia. Unduh APK terbaru dari GitHub Release.",
+    changes: changes.length ? changes : ["APK terbaru tersedia melalui GitHub Releases."],
+  };
+}
+
+export async function fetchLatestRelease(): Promise<ReleaseOffer> {
+  try {
+    const response = await fetch(RELEASE_API, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (response.ok) {
+      const offer = toReleaseOffer((await response.json()) as GitHubRelease);
+      if (!offer) throw new Error("GitHub Release terbaru belum memiliki asset APK yang valid.");
+      await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
+      return offer;
+    }
+  } catch {
+    // Lanjutkan ke halaman web publik jika GitHub API dibatasi atau tidak dapat dijangkau.
+  }
+
+  const offer = await fetchReleaseFromWeb();
   await AsyncStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), offer }));
   return offer;
 }
