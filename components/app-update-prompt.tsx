@@ -112,17 +112,21 @@ export function AppUpdatePrompt() {
 
   useEffect(() => {
     let active = true;
-    void (async () => {
+    const check = async () => {
       const cached = await readCachedRelease();
       if (active && cached) setRelease(cached);
       try {
         const latest = await fetchLatestRelease();
         if (active) setRelease(latest);
       } catch {
-        // Use a fresh cached release when GitHub is temporarily unreachable.
+        // Gunakan cache segar jika GitHub sedang tidak dapat dijangkau.
       }
-    })();
-    return () => { active = false; };
+    };
+    void check();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void check();
+    });
+    return () => { active = false; subscription.remove(); };
   }, []);
 
   useEffect(() => {
@@ -143,11 +147,17 @@ export function AppUpdatePrompt() {
     if (skipKey) await AsyncStorage.setItem(skipKey, "1");
     setVisible(false);
   };
-  const update = () => {
-    if (!release?.downloadUrl) return;
-    void WebBrowser.openBrowserAsync(release.downloadUrl).catch(() =>
-      Alert.alert("Unduhan belum tersedia", "APK dari GitHub Release belum dapat dibuka. Periksa koneksi internet lalu coba kembali.")
-    );
+  const update = async () => {
+    if (!release?.downloadUrl || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadAndInstallRelease(release);
+      Alert.alert("Unduhan dimulai", "APK VAIRA AI sedang diunduh. Setelah selesai, Android akan membuka pemasang aplikasi.");
+    } catch (error) {
+      Alert.alert("Pembaruan belum dapat dipasang", error instanceof Error ? error.message : "Periksa koneksi dan izin pemasangan aplikasi, lalu coba kembali.");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   if (!release) return null;
