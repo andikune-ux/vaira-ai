@@ -26,13 +26,14 @@ describe("pembaruan aplikasi melalui GitHub Releases", () => {
     expect(prompt).toContain("AppState.addEventListener");
   });
 
-  it("menyediakan pengecekan manual dari menu Pengaturan", () => {
+  it("mengirim URL APK rilis ke pemasang native dan menyediakan pengecekan manual", () => {
+    const prompt = read("components/app-update-prompt.tsx");
     const settings = read("app/settings.tsx");
-    expect(settings).toContain('fetchLatestRelease, isOlderVersion');
+    expect(prompt).toContain("installer.downloadAndInstall(offer.downloadUrl, offer.version)");
+    expect(settings).toContain("fetchLatestRelease, isOlderVersion");
     expect(settings).toContain('label="Cek update terbaru"');
     expect(settings).toContain("downloadAndInstallRelease(githubRelease)");
     expect(settings).toContain("Download & Install");
-    expect(settings).toContain("githubRelease.downloadUrl");
   });
 
   it("menyediakan pemasang APK native Android dan receiver unduhan", () => {
