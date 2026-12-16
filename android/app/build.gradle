@@ -132,6 +132,16 @@ android {
             crunchPngs enablePngCrunchInRelease.toBoolean()
         }
     }
+    // Pisahkan APK agar updater dapat memilih ABI yang sama dengan APK terpasang.
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a'
+            universalApk false
+        }
+    }
+
     packagingOptions {
         jniLibs {
             def enableLegacyPackaging = findProperty('expo.useLegacyPackaging') ?: 'false'
